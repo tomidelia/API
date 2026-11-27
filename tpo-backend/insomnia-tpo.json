@@ -1607,7 +1607,12 @@
       "description": "401.",
       "method": "POST",
       "url": "http://localhost:4002/orders/checkout",
-      "headers": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
       "parameters": [],
       "authentication": {},
       "metaSortKey": 3900,
@@ -1617,7 +1622,10 @@
       "settingEncodeUrl": true,
       "settingRebuildPath": true,
       "settingFollowRedirects": "global",
-      "body": {}
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"paymentMethod\": \"CREDIT_CARD\",\n  \"cardHolder\": \"Sofia Gomez\",\n  \"cardNumber\": \"4111111111111111\",\n  \"expiryMonth\": 12,\n  \"expiryYear\": 2030,\n  \"cvv\": \"123\",\n  \"installments\": 1\n}"
+      }
     },
     {
       "_id": "req_040",
@@ -2699,14 +2707,85 @@
       "body": {}
     },
     {
+      "_id": "req_200",
+      "_type": "request",
+      "parentId": "f7",
+      "name": "[400] Pagar con un número de tarjeta inválido",
+      "description": "400. 4111 1111 1111 1112 no pasa el algoritmo de Luhn (un dígito mal tipeado). No se crea la orden y el carrito queda igual.",
+      "method": "POST",
+      "url": "http://localhost:4002/orders/checkout",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.token_user }}",
+        "prefix": "Bearer",
+        "disabled": false
+      },
+      "metaSortKey": 7050,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"paymentMethod\": \"CREDIT_CARD\",\n  \"cardHolder\": \"Sofia Gomez\",\n  \"cardNumber\": \"4111111111111112\",\n  \"expiryMonth\": 12,\n  \"expiryYear\": 2030,\n  \"cvv\": \"123\",\n  \"installments\": 1\n}"
+      }
+    },
+    {
+      "_id": "req_201",
+      "_type": "request",
+      "parentId": "f7",
+      "name": "[402] Pago rechazado (tarjeta de prueba sin fondos)",
+      "description": "402 Payment Required. 4000 0000 0000 9995 es una tarjeta de prueba que la pasarela simulada rechaza siempre. Como el checkout es @Transactional, no se descuenta stock, no se crea la orden y el carrito sigue lleno para probar con otra tarjeta.",
+      "method": "POST",
+      "url": "http://localhost:4002/orders/checkout",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "parameters": [],
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.token_user }}",
+        "prefix": "Bearer",
+        "disabled": false
+      },
+      "metaSortKey": 7100,
+      "settingStoreCookies": true,
+      "settingSendCookies": true,
+      "settingDisableRenderRequestBody": false,
+      "settingEncodeUrl": true,
+      "settingRebuildPath": true,
+      "settingFollowRedirects": "global",
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"paymentMethod\": \"CREDIT_CARD\",\n  \"cardHolder\": \"Sofia Gomez\",\n  \"cardNumber\": \"4000000000009995\",\n  \"expiryMonth\": 12,\n  \"expiryYear\": 2030,\n  \"cvv\": \"123\",\n  \"installments\": 1\n}"
+      }
+    },
+    {
       "_id": "req_072",
       "_type": "request",
       "parentId": "f7",
       "name": "Checkout",
-      "description": "201. Valida stock, calcula el total con descuentos, descuenta stock y vacía el carrito. Todo en una única transacción (@Transactional).",
+      "description": "201. Checkout con pago SIMULADO (el enunciado pide \"sin procesamiento de pago\": no se cobra nada). Valida stock, calcula el total con descuentos, descuenta stock, \"cobra\" con la pasarela simulada y vacía el carrito. Todo en una única transacción (@Transactional).\n\n4111 1111 1111 1111 es la VISA de prueba que se aprueba. En 3 cuotas sin interés.\n\nEn la respuesta, de la tarjeta solo vuelven cardBrand y cardLast4: el número completo y el código de seguridad no se guardan.",
       "method": "POST",
       "url": "http://localhost:4002/orders/checkout",
-      "headers": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
       "parameters": [],
       "authentication": {
         "type": "bearer",
@@ -2721,7 +2800,10 @@
       "settingEncodeUrl": true,
       "settingRebuildPath": true,
       "settingFollowRedirects": "global",
-      "body": {}
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"paymentMethod\": \"CREDIT_CARD\",\n  \"cardHolder\": \"Sofia Gomez\",\n  \"cardNumber\": \"4111111111111111\",\n  \"expiryMonth\": 12,\n  \"expiryYear\": 2030,\n  \"cvv\": \"123\",\n  \"installments\": 3\n}"
+      }
     },
     {
       "_id": "req_073",
@@ -2776,7 +2858,12 @@
       "description": "400.",
       "method": "POST",
       "url": "http://localhost:4002/orders/checkout",
-      "headers": [],
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
       "parameters": [],
       "authentication": {
         "type": "bearer",
@@ -2791,7 +2878,10 @@
       "settingEncodeUrl": true,
       "settingRebuildPath": true,
       "settingFollowRedirects": "global",
-      "body": {}
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"paymentMethod\": \"CREDIT_CARD\",\n  \"cardHolder\": \"Sofia Gomez\",\n  \"cardNumber\": \"4111111111111111\",\n  \"expiryMonth\": 12,\n  \"expiryYear\": 2030,\n  \"cvv\": \"123\",\n  \"installments\": 1\n}"
+      }
     },
     {
       "_id": "req_076",

@@ -10,17 +10,23 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.uade.tpo.demo.entity.User;
+import com.uade.tpo.demo.entity.dto.CheckoutRequest;
 import com.uade.tpo.demo.entity.dto.OrderResponse;
 import com.uade.tpo.demo.exceptions.EmptyCartException;
 import com.uade.tpo.demo.exceptions.InsufficientStockException;
+import com.uade.tpo.demo.exceptions.InvalidPaymentException;
 import com.uade.tpo.demo.exceptions.OrderNotFoundException;
+import com.uade.tpo.demo.exceptions.PaymentRejectedException;
 import com.uade.tpo.demo.exceptions.UserNotFoundException;
 import com.uade.tpo.demo.service.OrderService;
+
+import jakarta.validation.Valid;
 
 /**
  * Las órdenes son siempre las del usuario logueado: el id sale del token.
@@ -32,12 +38,17 @@ public class OrdersController {
     @Autowired
     private OrderService orderService;
 
-    /** Checkout del carrito: calcula el total y descuenta el stock. */
+    /**
+     * Checkout del carrito con pago simulado: calcula el total, cobra y
+     * descuenta el stock. El body trae los datos de la tarjeta (CheckoutRequest).
+     */
     @PostMapping("/checkout")
-    public ResponseEntity<OrderResponse> checkout(@AuthenticationPrincipal User user)
-            throws UserNotFoundException, EmptyCartException, InsufficientStockException {
+    public ResponseEntity<OrderResponse> checkout(@AuthenticationPrincipal User user,
+            @Valid @RequestBody CheckoutRequest payment)
+            throws UserNotFoundException, EmptyCartException, InsufficientStockException,
+            InvalidPaymentException, PaymentRejectedException {
 
-        OrderResponse result = orderService.checkout(user.getId());
+        OrderResponse result = orderService.checkout(user.getId(), payment);
         return ResponseEntity.created(URI.create("/orders/" + result.getId())).body(result);
     }
 

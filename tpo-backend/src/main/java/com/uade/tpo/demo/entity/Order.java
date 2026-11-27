@@ -59,4 +59,28 @@ public class Order {
     // Relación OneToMany: una orden tiene muchas líneas de detalle.
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItem> items = new ArrayList<>();
+
+    /*
+     * Datos del pago (simulado). Solo lo que se puede guardar sin riesgo: el
+     * número completo de la tarjeta y el código de seguridad nunca llegan
+     * hasta acá. Las columnas aceptan null porque las órdenes que se hicieron
+     * antes de que existiera el pago no los tienen.
+     */
+
+    /** CREDIT_CARD o DEBIT_CARD. */
+    @Column(length = 20)
+    private String paymentMethod;
+
+    /** VISA, MASTERCARD, AMEX o TARJETA. */
+    @Column(length = 20)
+    private String cardBrand;
+
+    @Column(length = 4)
+    private String cardLast4;
+
+    private Integer installments;
+
+    /** El código de autorización que devolvió la pasarela, ej. SIM-7KQ2M9XA. */
+    @Column(length = 20)
+    private String paymentCode;
 }

@@ -6,6 +6,8 @@ import java.net.URI;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +43,9 @@ public class ProductsController {
     /**
      * Catálogo con paginado y filtros opcionales.
      * Ej: /products?page=0&size=10&categoryId=1&minPrice=5000&search=catan
+     *
+     * sort es opcional: priceAsc, priceDesc o nameAsc. Sin sort (o con un valor
+     * que no conocemos) se ordena por id, que es el orden en que se cargaron.
      */
     @GetMapping
     public ResponseEntity<Page<ProductResponse>> getProducts(
@@ -50,14 +55,38 @@ public class ProductsController {
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false, defaultValue = "false") boolean onlyAvailable,
-            @RequestParam(required = false) String search) {
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String sort) {
 
+        Sort orden = ordenDelCatalogo(sort);
         PageRequest pageRequest = (page == null || size == null)
-                ? PageRequest.of(0, Integer.MAX_VALUE)
-                : PageRequest.of(page, size);
+                ? PageRequest.of(0, Integer.MAX_VALUE, orden)
+                : PageRequest.of(page, size, orden);
 
         return ResponseEntity.ok(productService.getProducts(
                 categoryId, minPrice, maxPrice, onlyAvailable, search, pageRequest));
+    }
+
+    /**
+     * Traduce el parámetro sort a un Sort de Spring. Usamos una lista cerrada
+     * de valores para que nadie pueda pedir ordenar por cualquier columna.
+     *
+     * El precio se ordena por el precio FINAL, con el descuento aplicado: es el
+     * que ve el comprador, y si ordenáramos por el precio de lista un juego en
+     * oferta podría aparecer después de uno que en realidad sale más caro. Como
+     * el precio final no es una columna sino una cuenta, se ordena por esa
+     * expresión con JpaSort ("p" es el alias de la consulta del repositorio).
+     */
+    private Sort ordenDelCatalogo(String sort) {
+        String precioFinal = "p.price * (100 - coalesce(p.discount, 0))";
+
+        if ("priceAsc".equals(sort))
+            return JpaSort.unsafe(Sort.Direction.ASC, precioFinal);
+        if ("priceDesc".equals(sort))
+            return JpaSort.unsafe(Sort.Direction.DESC, precioFinal);
+        if ("nameAsc".equals(sort))
+            return Sort.by("name").ascending();
+        return Sort.by("id").ascending();
     }
 
     /** Detalle del producto: imágenes, descripción, precio y disponibilidad. */

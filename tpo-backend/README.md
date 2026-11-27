@@ -26,6 +26,7 @@ se registran son compradores.
 | Carrito: agregar, eliminar y modificar productos | ✅ |
 | Checkout con cálculo automático del total | ✅ |
 | Checkout descuenta stock y valida disponibilidad | ✅ |
+| Pago simulado con tarjeta: crédito o débito, cuotas, aprobado o rechazado (extra) | ✅ |
 | Alta de publicación con una o más fotos | ✅ |
 | Publicación con descripción, categoría y precio | ✅ |
 | Manejo de stock y descuentos individuales | ✅ |
@@ -115,7 +116,7 @@ Contra H2 en memoria, sin necesidad de MySQL:
 ./mvnw test
 ```
 
-Son **47 tests**: catálogo, filtros, publicación, stock, carrito, checkout, órdenes, toda la capa
+Son **52 tests**: catálogo, filtros, publicación, stock, carrito, checkout, pago simulado, órdenes, toda la capa
 de seguridad (registro, login, tokens manipulados, separación de roles) y la
 administración de cuentas.
 
@@ -342,9 +343,42 @@ administrar productos.
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| POST | `/orders/checkout` | Checkout |
+| POST | `/orders/checkout` | Checkout con pago simulado (el body trae la tarjeta) |
 | GET | `/orders/my` | Mi historial |
 | GET | `/orders/{id}` | Detalle de una orden mía |
+
+### Pago simulado
+
+El enunciado pide el checkout "sin procesamiento de pago", así que **no se cobra nada**.
+Igual el checkout pide los datos de una tarjeta y una pasarela simulada
+(`PaymentServiceImpl`) los valida como lo haría una real:
+
+```json
+{
+  "paymentMethod": "CREDIT_CARD",
+  "cardHolder": "Sofia Gomez",
+  "cardNumber": "4111111111111111",
+  "expiryMonth": 12,
+  "expiryYear": 2030,
+  "cvv": "123",
+  "installments": 3
+}
+```
+
+- `paymentMethod`: `CREDIT_CARD` (1, 3, 6 o 12 cuotas sin interés) o `DEBIT_CARD` (un pago).
+- El número tiene que pasar el **algoritmo de Luhn** y la tarjeta no puede estar vencida: si no, **400**.
+- Si la pasarela rechaza la tarjeta: **402 Payment Required**. No se crea la orden, no se
+  descuenta stock y el carrito sigue igual (el checkout es `@Transactional`).
+- La orden guarda solo la **marca y los últimos 4 números**. El número completo y el
+  código de seguridad no se guardan en ningún lado.
+
+| Tarjeta de prueba | Resultado |
+|---|---|
+| `4111 1111 1111 1111` (VISA) | Aprobada |
+| `5555 5555 5555 4444` (Mastercard) | Aprobada |
+| `3782 822463 10005` (American Express, código de 4 dígitos) | Aprobada |
+| `4000 0000 0000 9995` | Rechazada: sin fondos (402) |
+| `4000 0000 0000 0002` | Rechazada por el banco (402) |
 
 ---
 
@@ -384,10 +418,10 @@ los IDs esperados, desactivá antes la carga automática del catálogo demo poni
 | 04 - Sin token no se pasa | Los 401 de requests sin autenticación |
 | 05 - Gestión de productos | Modificar, stock, descuentos, fotos y baja |
 | 06 - Carrito | Agregar, modificar, eliminar, y el 403 del admin |
-| 07 - Checkout | La compra, el descuento de stock y el historial |
+| 07 - Checkout | El pago simulado (aprobado y rechazado), el descuento de stock y el historial |
 | 08 - Administración de cuentas | Listado de cuentas y asignación de permisos |
 
-Las requests marcadas con **[400]**, **[401]**, **[403]**, **[404]**, **[409]** o
+Las requests marcadas con **[400]**, **[401]**, **[402]**, **[403]**, **[404]**, **[409]** o
 **[204]** fallan **a propósito**: son las validaciones de negocio y las reglas de
 seguridad.
 
@@ -418,9 +452,12 @@ pasos (Login TIENDA y Registrar comprador) y pegar los tokens nuevos.
 8. **Stock y descuento** → `PATCH /products/6/stock` y `/discount`.
 9. **Sin stock** → agregar Uno al carrito: **400**.
 10. **Carrito** → agregar Catan x2 y luego otra unidad; queda en 3 unidades.
-11. **Checkout** → **201** con el total. El stock de Catan baja de 12 a 9.
-12. **Historial** → `GET /orders/my`.
-13. **Token manipulado** → cambiarle una letra al token: **401**.
+11. **Pago rechazado** → checkout con la tarjeta `4000 0000 0000 9995`: **402**. El
+    carrito y el stock quedan como estaban.
+12. **Checkout** → con `4111 1111 1111 1111`: **201** con el total, la marca y los últimos
+    4 números. El stock de Catan baja de 12 a 9.
+13. **Historial** → `GET /orders/my`.
+14. **Token manipulado** → cambiarle una letra al token: **401**.
 
 ---
 
@@ -477,6 +514,11 @@ falta ni tabla ni repositorio de roles. Con eso desapareció el ManyToMany
 - **`@Transactional` en checkout y en el registro.** Si falla el stock de una línea no se
   descuenta el de ninguna, y si falla el alta no queda un carrito huérfano. Es el principio
   de atomicidad de A.C.I.D.
+- **Pago simulado detrás de una interfaz.** El checkout depende de `PaymentService`, no
+  del simulador: para conectar una pasarela real se cambiaría solo la implementación. Se
+  cobra después de validar el stock de todas las líneas, y si la tarjeta se rechaza el
+  `@Transactional` deshace el descuento de stock. De la tarjeta se guardan solo la marca y
+  los últimos 4 números.
 - **El token lleva sólo el email.** Cuanto menos información viaje en el payload, mejor:
   con el email se recupera de la base todo lo demás, incluido el rol.
 - **Lombok declarado como annotation processor en el `pom.xml`.** Desde Java 23 javac ya
@@ -490,6 +532,6 @@ falta ni tabla ni repositorio de roles. Con eso desapareció el ManyToMany
   propio repositorio: https://github.com/tomasszk/mesa-llena-frontend
 - Comunicación real mediante `fetch`, sin datos mockeados.
 - Autenticación JWT integrada en el frontend.
-- Catálogo, detalle de producto, filtros, carrito, checkout e historial de compras funcionando.
+- Catálogo, detalle de producto, filtros, carrito, checkout con pago simulado e historial de compras funcionando.
 - Panel ADMIN para gestión de productos, categorías y usuarios.
 - CORS habilitado para `localhost:5173`.

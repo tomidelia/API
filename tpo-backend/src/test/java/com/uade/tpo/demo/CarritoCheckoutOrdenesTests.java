@@ -20,12 +20,15 @@ import com.uade.tpo.demo.entity.Product;
 import com.uade.tpo.demo.entity.dto.CartItemRequest;
 import com.uade.tpo.demo.entity.dto.CartItemUpdateRequest;
 import com.uade.tpo.demo.entity.dto.CartResponse;
+import com.uade.tpo.demo.entity.dto.CheckoutRequest;
 import com.uade.tpo.demo.entity.dto.OrderResponse;
 import com.uade.tpo.demo.entity.dto.ProductRequest;
 import com.uade.tpo.demo.exceptions.CartItemNotFoundException;
 import com.uade.tpo.demo.exceptions.EmptyCartException;
 import com.uade.tpo.demo.exceptions.InsufficientStockException;
+import com.uade.tpo.demo.exceptions.InvalidPaymentException;
 import com.uade.tpo.demo.exceptions.OrderNotFoundException;
+import com.uade.tpo.demo.exceptions.PaymentRejectedException;
 import com.uade.tpo.demo.repository.CategoryRepository;
 import com.uade.tpo.demo.repository.ProductRepository;
 import com.uade.tpo.demo.repository.UserRepository;
@@ -70,6 +73,23 @@ class CarritoCheckoutOrdenesTests {
     private static final AtomicInteger SEQ = new AtomicInteger();
 
     // ------------------------------------------------------------- fixtures
+
+    /**
+     * Un pago con tarjeta de prueba que la pasarela simulada aprueba.
+     * 4111 1111 1111 1111 es la VISA de prueba clásica: pasa el algoritmo de
+     * Luhn y no está en la lista de rechazadas.
+     */
+    private CheckoutRequest pagoAprobado() {
+        return CheckoutRequest.builder()
+                .paymentMethod("CREDIT_CARD")
+                .cardHolder("Comprador de Prueba")
+                .cardNumber("4111111111111111")
+                .expiryMonth(12)
+                .expiryYear(2030)
+                .cvv("123")
+                .installments(1)
+                .build();
+    }
 
     /** Registra un comprador nuevo y devuelve su id. */
     private Long nuevoComprador() throws Exception {
@@ -271,7 +291,7 @@ class CarritoCheckoutOrdenesTests {
         cartService.addItem(comprador, item(a, 2));
         cartService.addItem(comprador, item(b, 1));
 
-        OrderResponse orden = orderService.checkout(comprador);
+        OrderResponse orden = orderService.checkout(comprador, pagoAprobado());
 
         assertThat(orden.getId()).isNotNull();
         assertThat(orden.getItems()).hasSize(2);
@@ -284,7 +304,7 @@ class CarritoCheckoutOrdenesTests {
         Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
 
         cartService.addItem(comprador, item(producto, 4));
-        orderService.checkout(comprador);
+        orderService.checkout(comprador, pagoAprobado());
 
         assertThat(stockDe(producto)).isEqualTo(6);
         assertThat(cartService.getCart(comprador).getItems()).isEmpty();
@@ -295,7 +315,7 @@ class CarritoCheckoutOrdenesTests {
         Long comprador = nuevoComprador();
 
         EmptyCartException error = Assertions.assertThrows(EmptyCartException.class,
-                () -> orderService.checkout(comprador));
+                () -> orderService.checkout(comprador, pagoAprobado()));
 
         assertThat(error.getMessage()).contains("vacío");
     }
@@ -325,12 +345,98 @@ class CarritoCheckoutOrdenesTests {
         productRepository.save(p);
 
         Assertions.assertThrows(InsufficientStockException.class,
-                () -> orderService.checkout(comprador));
+                () -> orderService.checkout(comprador, pagoAprobado()));
 
         // Si la transacción hizo rollback, el primero sigue intacto en 10.
         assertThat(stockDe(primero)).isEqualTo(10);
         // Y el carrito no se vació.
         assertThat(cartService.getCart(comprador).getItems()).hasSize(2);
+    }
+
+    // =========================================================== PAGO (simulado)
+
+    @Test
+    void laOrdenGuardaSoloLaMarcaYLosUltimosCuatroNumeros() throws Exception {
+        Long comprador = nuevoComprador();
+        Long producto = nuevoProducto(new BigDecimal("1200.00"), 10, 0);
+        cartService.addItem(comprador, item(producto, 1));
+
+        CheckoutRequest pago = pagoAprobado();
+        pago.setInstallments(3);
+        OrderResponse orden = orderService.checkout(comprador, pago);
+
+        assertThat(orden.getCardBrand()).isEqualTo("VISA");
+        assertThat(orden.getCardLast4()).isEqualTo("1111");
+        assertThat(orden.getPaymentMethod()).isEqualTo("CREDIT_CARD");
+        assertThat(orden.getInstallments()).isEqualTo(3);
+        // 3 cuotas sin interés de 1200 / 3
+        assertThat(orden.getInstallmentAmount()).isEqualByComparingTo(new BigDecimal("400.00"));
+        assertThat(orden.getPaymentCode()).startsWith("SIM-");
+    }
+
+    /**
+     * Si la tarjeta se rechaza, la compra no se hace: no hay orden, el stock
+     * queda como estaba y el carrito sigue lleno para poder probar con otra.
+     */
+    @Test
+    void siSeRechazaElPagoNoSeDescuentaStockNiSeVaciaElCarrito() throws Exception {
+        Long comprador = nuevoComprador();
+        Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
+        cartService.addItem(comprador, item(producto, 3));
+
+        CheckoutRequest pago = pagoAprobado();
+        pago.setCardNumber("4000000000009995"); // tarjeta de prueba: sin fondos
+
+        PaymentRejectedException error = Assertions.assertThrows(PaymentRejectedException.class,
+                () -> orderService.checkout(comprador, pago));
+
+        assertThat(error.getMessage()).contains("fondos");
+        assertThat(stockDe(producto)).isEqualTo(10);
+        assertThat(cartService.getCart(comprador).getItems()).hasSize(1);
+        assertThat(orderService.getOrdersByUser(comprador, PageRequest.of(0, 10)).getTotalElements()).isZero();
+    }
+
+    @Test
+    void unNumeroDeTarjetaQueNoPasaLuhnSeRechazaComoInvalido() throws Exception {
+        Long comprador = nuevoComprador();
+        Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
+        cartService.addItem(comprador, item(producto, 1));
+
+        CheckoutRequest pago = pagoAprobado();
+        pago.setCardNumber("4111111111111112"); // un dígito cambiado
+
+        Assertions.assertThrows(InvalidPaymentException.class,
+                () -> orderService.checkout(comprador, pago));
+        assertThat(stockDe(producto)).isEqualTo(10);
+    }
+
+    @Test
+    void unaTarjetaVencidaSeRechaza() throws Exception {
+        Long comprador = nuevoComprador();
+        Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
+        cartService.addItem(comprador, item(producto, 1));
+
+        CheckoutRequest pago = pagoAprobado();
+        pago.setExpiryMonth(1);
+        pago.setExpiryYear(2020);
+
+        InvalidPaymentException error = Assertions.assertThrows(InvalidPaymentException.class,
+                () -> orderService.checkout(comprador, pago));
+        assertThat(error.getMessage()).contains("vencida");
+    }
+
+    @Test
+    void conDebitoNoSePuedePagarEnCuotas() throws Exception {
+        Long comprador = nuevoComprador();
+        Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
+        cartService.addItem(comprador, item(producto, 1));
+
+        CheckoutRequest pago = pagoAprobado();
+        pago.setPaymentMethod("DEBIT_CARD");
+        pago.setInstallments(6);
+
+        Assertions.assertThrows(InvalidPaymentException.class,
+                () -> orderService.checkout(comprador, pago));
     }
 
     // =========================================================== ÓRDENES
@@ -341,7 +447,7 @@ class CarritoCheckoutOrdenesTests {
         Long producto = nuevoProducto(new BigDecimal("1000.00"), 10, 0);
 
         cartService.addItem(comprador, item(producto, 2));
-        OrderResponse orden = orderService.checkout(comprador);
+        OrderResponse orden = orderService.checkout(comprador, pagoAprobado());
 
         // Después de la compra la tienda cambia el precio.
         Product p = productRepository.findById(producto).orElseThrow();
@@ -362,7 +468,7 @@ class CarritoCheckoutOrdenesTests {
         Long producto = nuevoProducto(new BigDecimal("1000.00"), 50, 0);
 
         cartService.addItem(unComprador, item(producto, 1));
-        orderService.checkout(unComprador);
+        orderService.checkout(unComprador, pagoAprobado());
 
         assertThat(orderService.getOrdersByUser(unComprador, PageRequest.of(0, 10)).getTotalElements())
                 .isEqualTo(1);
@@ -377,7 +483,7 @@ class CarritoCheckoutOrdenesTests {
         Long producto = nuevoProducto(new BigDecimal("1000.00"), 50, 0);
 
         cartService.addItem(duenio, item(producto, 1));
-        OrderResponse orden = orderService.checkout(duenio);
+        OrderResponse orden = orderService.checkout(duenio, pagoAprobado());
 
         // Devuelve 404 y no 403: no le confirma a nadie que esa orden existe.
         Assertions.assertThrows(OrderNotFoundException.class,

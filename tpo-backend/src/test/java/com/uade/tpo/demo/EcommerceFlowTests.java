@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import com.uade.tpo.demo.entity.Product;
 import com.uade.tpo.demo.entity.dto.CartItemRequest;
 import com.uade.tpo.demo.entity.dto.CartResponse;
+import com.uade.tpo.demo.entity.dto.CheckoutRequest;
 import com.uade.tpo.demo.entity.dto.OrderResponse;
 import com.uade.tpo.demo.entity.dto.ProductRequest;
 import com.uade.tpo.demo.entity.dto.ProductResponse;
@@ -167,7 +168,14 @@ class EcommerceFlowTests {
         // Catan sale 54999 con 15% de descuento = 46749.15 la unidad.
         assertThat(carrito.getTotal()).isEqualByComparingTo(new BigDecimal("93498.30"));
 
-        OrderResponse orden = orderService.checkout(comprador);
+        OrderResponse orden = orderService.checkout(comprador, CheckoutRequest.builder()
+                .paymentMethod("DEBIT_CARD")
+                .cardHolder("Comprador de Prueba")
+                .cardNumber("5555555555554444") // MASTERCARD de prueba
+                .expiryMonth(12)
+                .expiryYear(2030)
+                .cvv("123")
+                .build());
 
         assertThat(orden.getId()).isNotNull();
         assertThat(orden.getTotal()).isEqualByComparingTo(new BigDecimal("93498.30"));

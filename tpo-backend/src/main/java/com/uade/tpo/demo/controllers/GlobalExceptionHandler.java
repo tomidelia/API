@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,6 +19,8 @@ import com.uade.tpo.demo.exceptions.DuplicateUserException;
 import com.uade.tpo.demo.exceptions.EmptyCartException;
 import com.uade.tpo.demo.exceptions.ForbiddenActionException;
 import com.uade.tpo.demo.exceptions.InsufficientStockException;
+import com.uade.tpo.demo.exceptions.InvalidPaymentException;
+import com.uade.tpo.demo.exceptions.PaymentRejectedException;
 import com.uade.tpo.demo.exceptions.OrderNotFoundException;
 import com.uade.tpo.demo.exceptions.ProductNotFoundException;
 import com.uade.tpo.demo.exceptions.UserNotFoundException;
@@ -37,9 +40,22 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler({ InsufficientStockException.class, EmptyCartException.class })
+    @ExceptionHandler({ InsufficientStockException.class, EmptyCartException.class,
+            InvalidPaymentException.class })
     public ResponseEntity<ErrorResponse> handleBadRequest(Exception ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    /** La pasarela (simulada) rechazó la tarjeta: 402 Payment Required. */
+    @ExceptionHandler(PaymentRejectedException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentRejected(Exception ex) {
+        return build(HttpStatus.PAYMENT_REQUIRED, ex.getMessage());
+    }
+
+    /** Llegó un body que no es JSON, o no llegó body donde hacía falta. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(Exception ex) {
+        return build(HttpStatus.BAD_REQUEST, "Faltan los datos de la request o no son un JSON válido");
     }
 
     @ExceptionHandler(ForbiddenActionException.class)

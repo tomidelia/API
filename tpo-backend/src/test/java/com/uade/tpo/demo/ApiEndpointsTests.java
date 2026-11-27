@@ -58,6 +58,16 @@ class ApiEndpointsTests {
     }
 
     @SuppressWarnings("rawtypes")
+    /** El body de un pago con la VISA de prueba que la pasarela simulada aprueba. */
+    private static final Map<String, Object> PAGO_APROBADO = Map.of(
+            "paymentMethod", "CREDIT_CARD",
+            "cardHolder", "Comprador de Prueba",
+            "cardNumber", "4111111111111111",
+            "expiryMonth", 12,
+            "expiryYear", 2030,
+            "cvv", "123",
+            "installments", 1);
+
     private ResponseEntity<Map> conToken(String token, HttpMethod method, String url, Object body) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -142,7 +152,7 @@ class ApiEndpointsTests {
         // hay ninguna cuenta. Así el cliente sabe que tiene que loguearse.
         assertThat(rest.getForEntity("/carts", Map.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(rest.postForEntity("/orders/checkout", null, Map.class)
+        assertThat(rest.postForEntity("/orders/checkout", PAGO_APROBADO, Map.class)
                 .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(rest.getForEntity("/orders/my", Map.class).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -307,8 +317,11 @@ void laTiendaSiPuedePublicarYAdministrarProductos() {
         assertThat(new BigDecimal(carrito.getBody().get("total").toString()))
                 .isEqualByComparingTo(new BigDecimal("107760.00"));
 
-        ResponseEntity<Map> orden = conToken(comprador, HttpMethod.POST, "/orders/checkout", null);
+        ResponseEntity<Map> orden = conToken(comprador, HttpMethod.POST, "/orders/checkout", PAGO_APROBADO);
         assertThat(orden.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        // De la tarjeta solo vuelven la marca y los últimos 4 números.
+        assertThat(orden.getBody().get("cardLast4")).isEqualTo("1111");
+        assertThat(orden.getBody()).doesNotContainKeys("cardNumber", "cvv");
         assertThat(new BigDecimal(orden.getBody().get("total").toString()))
                 .isEqualByComparingTo(new BigDecimal("107760.00"));
 
@@ -327,7 +340,7 @@ void laTiendaSiPuedePublicarYAdministrarProductos() {
         // martin genera una orden en el test de arriba; sofia no debe poder verla.
         String martin = tokenDe("martin@mail.com", "123456");
         conToken(martin, HttpMethod.POST, "/carts/items", Map.of("productId", 2, "quantity", 1));
-        ResponseEntity<Map> orden = conToken(martin, HttpMethod.POST, "/orders/checkout", null);
+        ResponseEntity<Map> orden = conToken(martin, HttpMethod.POST, "/orders/checkout", PAGO_APROBADO);
         Object ordenId = orden.getBody().get("id");
 
         ResponseEntity<Map> ajena = conToken(tokenComprador(), HttpMethod.GET, "/orders/" + ordenId, null);
