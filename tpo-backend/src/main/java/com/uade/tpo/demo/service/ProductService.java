@@ -1,6 +1,7 @@
 package com.uade.tpo.demo.service;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,4 +33,8 @@ public interface ProductService {
             throws ProductNotFoundException;
 
     public void deleteProduct(Long productId) throws ProductNotFoundException;
+
+    public List<ProductResponse> getInactiveProducts();
+
+    public ProductResponse activateProduct(Long productId) throws ProductNotFoundException;
 }

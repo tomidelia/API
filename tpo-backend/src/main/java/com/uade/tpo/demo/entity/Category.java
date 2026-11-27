@@ -3,6 +3,8 @@ package com.uade.tpo.demo.entity;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.annotations.BatchSize;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.Column;
@@ -19,6 +21,9 @@ import lombok.ToString;
 @EqualsAndHashCode(of = "id")
 @ToString(exclude = { "products" })
 @Entity
+// Al listar productos, Hibernate tiene que traer la categoría de cada uno. Sin
+// @BatchSize hacía una consulta por categoría; con esto las pide juntas.
+@BatchSize(size = 50)
 public class Category {
 
     public Category() {

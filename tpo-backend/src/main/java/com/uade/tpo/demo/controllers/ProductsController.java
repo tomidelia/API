@@ -2,6 +2,7 @@ package com.uade.tpo.demo.controllers;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -134,11 +135,31 @@ public class ProductsController {
         return ResponseEntity.ok(productService.updateDiscount(productId, discountRequest));
     }
 
-    /** Baja de la publicación. */
+    /** Baja de la publicación. Es lógica: el producto queda en la base con active = false. */
     @DeleteMapping("/{productId}")
     public ResponseEntity<Void> deleteProduct(@PathVariable Long productId) throws ProductNotFoundException {
 
         productService.deleteProduct(productId);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Productos dados de baja. No son parte del catálogo: solo los ve la tienda,
+     * para decidir cuál vuelve a publicar (la regla está en SecurityConfig).
+     *
+     * Spring no lo confunde con GET /products/{productId}: cuando una ruta fija
+     * y una con variable coinciden, gana la fija.
+     */
+    @GetMapping("/inactive")
+    public ResponseEntity<List<ProductResponse>> getInactiveProducts() {
+        return ResponseEntity.ok(productService.getInactiveProducts());
+    }
+
+    /** Reactivación: deshace la baja lógica y el producto vuelve al catálogo. */
+    @PatchMapping("/{productId}/activate")
+    public ResponseEntity<ProductResponse> activateProduct(@PathVariable Long productId)
+            throws ProductNotFoundException {
+
+        return ResponseEntity.ok(productService.activateProduct(productId));
     }
 }

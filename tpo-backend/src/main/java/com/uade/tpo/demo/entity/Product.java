@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.annotations.BatchSize;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.CascadeType;
@@ -81,7 +83,8 @@ public class Product {
     /**
      * Baja lógica. Al eliminar una publicación el producto deja de verse en el
      * catálogo, pero se conserva para no romper las órdenes ya realizadas que
-     * lo referencian.
+     * lo referencian. Como el producto sigue en la base, la tienda lo puede
+     * volver a publicar (PATCH /products/{id}/activate) sin cargarlo de nuevo.
      */
     @Column(nullable = false)
     private Boolean active = true;
@@ -92,7 +95,13 @@ public class Product {
     private Category category;
 
     // Relación OneToMany: un producto tiene una o más fotos.
+    //
+    // @BatchSize evita el problema de las "N+1 consultas": sin esto, al listar
+    // el catálogo Hibernate hacía una consulta aparte para las fotos de CADA
+    // producto (8 juegos, 8 consultas). Así las trae todas juntas, con un solo
+    // "where product_id in (...)".
     @JsonIgnore
+    @BatchSize(size = 50)
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProductImage> images = new ArrayList<>();
 

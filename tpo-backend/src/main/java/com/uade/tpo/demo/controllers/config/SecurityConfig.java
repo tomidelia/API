@@ -52,15 +52,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/error/**").permitAll()
 
-                        // El catálogo se navega sin estar registrado, igual que
+                        // Los productos dados de baja no son parte del catálogo:
+                        // la lista es solo de la tienda. Tiene que ir ANTES que
+                        // el GET público de /products/**, porque Spring aplica la
+                        // primera regla que coincide.
+                        .requestMatchers(HttpMethod.GET, "/products/inactive").hasAuthority(Role.ADMIN.name())
+
                         // Catálogo público: home, filtros y detalle del producto.
+                        // Se navega sin estar registrado.
                         .requestMatchers(HttpMethod.GET, "/products").permitAll()
                         .requestMatchers(HttpMethod.GET, "/products/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/categories/**").permitAll()
 
                         // ---------------- SOLO LA TIENDA (ADMIN) ----------------
-                        // Alta, modificación, stock, descuentos y baja de productos.
+                        // Alta, modificación, stock, descuentos, baja y
+                        // reactivación de productos.
                         .requestMatchers(HttpMethod.POST, "/products").hasAuthority(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.PUT, "/products/**").hasAuthority(Role.ADMIN.name())
                         .requestMatchers(HttpMethod.PATCH, "/products/**").hasAuthority(Role.ADMIN.name())

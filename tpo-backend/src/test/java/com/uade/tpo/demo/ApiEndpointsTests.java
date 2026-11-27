@@ -296,7 +296,56 @@ void laTiendaSiPuedePublicarYAdministrarProductos() {
 
     assertThat(conToken(admin, HttpMethod.DELETE, "/products/" + id, null)
             .getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+
+    // Dado de baja: desaparece del catálogo, pero la tienda lo ve en su lista.
+    assertThat(rest.getForEntity("/products/" + id, Map.class).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(idsDadosDeBaja(admin)).contains(id);
+
+    // Reactivado: vuelve al catálogo con lo que tenía (el stock de 20 y el 25% de descuento).
+    ResponseEntity<Map> reactivado = conToken(admin, HttpMethod.PATCH, "/products/" + id + "/activate", null);
+    assertThat(reactivado.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(reactivado.getBody().get("stock")).isEqualTo(20);
+    assertThat(reactivado.getBody().get("discount")).isEqualTo(25);
+
+    assertThat(rest.getForEntity("/products/" + id, Map.class).getStatusCode())
+            .isEqualTo(HttpStatus.OK);
+    assertThat(idsDadosDeBaja(admin)).doesNotContain(id);
+
+    // Reactivar algo que ya está publicado no es un error.
+    assertThat(conToken(admin, HttpMethod.PATCH, "/products/" + id + "/activate", null)
+            .getStatusCode()).isEqualTo(HttpStatus.OK);
 }
+
+    /** Los ids de GET /products/inactive. Devuelve una lista, por eso no sirve conToken (que espera un objeto). */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    private List<Object> idsDadosDeBaja(String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        ResponseEntity<List> response = rest.exchange("/products/inactive", HttpMethod.GET,
+                new HttpEntity<>(headers), List.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return ((List<Map<String, Object>>) response.getBody()).stream()
+                .map(producto -> producto.get("id"))
+                .toList();
+    }
+
+    @SuppressWarnings("rawtypes")
+    @Test
+    void soloLaTiendaVeYReactivaLosProductosDadosDeBaja() {
+        // Sin token: 401. Con la cuenta de un comprador: 403.
+        assertThat(conToken(null, HttpMethod.GET, "/products/inactive", null)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(conToken(tokenComprador(), HttpMethod.GET, "/products/inactive", null)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(conToken(tokenComprador(), HttpMethod.PATCH, "/products/1/activate", null)
+                .getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Un id que no existe: 404, con el mensaje de siempre.
+        ResponseEntity<Map> inexistente = conToken(tokenAdmin(), HttpMethod.PATCH, "/products/999999/activate", null);
+        assertThat(inexistente.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(inexistente.getBody().get("message")).isEqualTo("No existe el producto con id 999999");
+    }
 
     // ------------------------------------------------- flujo de compra
 

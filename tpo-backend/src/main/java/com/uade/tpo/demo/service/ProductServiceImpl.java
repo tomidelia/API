@@ -5,12 +5,14 @@ import java.math.BigDecimal;
 import java.sql.Blob;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import javax.sql.rowset.serial.SerialBlob;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -189,6 +191,42 @@ public class ProductServiceImpl implements ProductService {
 
         product.setActive(false);
         productRepository.save(product);
+    }
+
+    /**
+     * Los productos dados de baja, ordenados por nombre. Devuelve una lista y
+     * no un Page porque son pocos: los que la tienda sacó del catálogo.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductResponse> getInactiveProducts() {
+        return productRepository.findByActiveFalse(Sort.by("name").ascending())
+                .stream()
+                .map(ProductResponse::from)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Deshace la baja lógica: el producto vuelve al catálogo con los mismos
+     * datos, fotos, precio y stock que tenía. Lo único que no vuelve es lo que
+     * se borró al darlo de baja: los ítems de los carritos.
+     *
+     * Reactivar un producto que ya está publicado no es un error: lo deja
+     * como está y lo devuelve. Pedir dos veces lo mismo da el mismo resultado.
+     */
+    @Override
+    @Transactional(rollbackFor = Throwable.class)
+    public ProductResponse activateProduct(Long productId)
+            throws ProductNotFoundException {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() ->
+                        new ProductNotFoundException(
+                                "No existe el producto con id " + productId));
+
+        product.setActive(true);
+
+        return ProductResponse.from(productRepository.save(product));
     }
 
     private Product findActiveProduct(Long productId)

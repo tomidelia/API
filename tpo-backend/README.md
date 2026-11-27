@@ -31,6 +31,7 @@ se registran son compradores.
 | Publicación con descripción, categoría y precio | ✅ |
 | Manejo de stock y descuentos individuales | ✅ |
 | Baja de producto | ✅ |
+| Reactivar un producto dado de baja, sin cargarlo de nuevo (pedido en la corrección) | ✅ |
 | Interfaz de usuario dinámica (frontend) | ✅ |
 
 ### Una aclaración sobre el modelo
@@ -116,7 +117,7 @@ Contra H2 en memoria, sin necesidad de MySQL:
 ./mvnw test
 ```
 
-Son **52 tests**: catálogo, filtros, publicación, stock, carrito, checkout, pago simulado, órdenes, toda la capa
+Son **53 tests**: catálogo, filtros, publicación, stock, baja y reactivación, carrito, checkout, pago simulado, órdenes, toda la capa
 de seguridad (registro, login, tokens manipulados, separación de roles) y la
 administración de cuentas.
 
@@ -216,6 +217,7 @@ Está todo en **`controllers/config/SecurityConfig.java`**:
 | Pública | `GET /products`, `GET /products/{id}`, filtros | cualquiera, sin token |
 | Pública | `GET /categories`, `GET /categories/{id}` | cualquiera, sin token |
 | Tienda | `POST/PUT/PATCH/DELETE /products/**` | sólo **ADMIN** |
+| Tienda | `GET /products/inactive` (productos dados de baja) | sólo **ADMIN** |
 | Tienda | `POST /categories` | sólo **ADMIN** |
 | Tienda | `/users/**` (administración de cuentas) | sólo **ADMIN** |
 | Compradores | `/carts/**` | sólo **USER** |
@@ -291,7 +293,9 @@ Base: `http://localhost:4002`
 | PUT | `/products/{id}` | Modificar |
 | PATCH | `/products/{id}/stock` | Manejo de stock |
 | PATCH | `/products/{id}/discount` | Descuento individual |
-| DELETE | `/products/{id}` | Baja |
+| DELETE | `/products/{id}` | Baja (lógica) |
+| GET | `/products/inactive` | Productos dados de baja |
+| PATCH | `/products/{id}/activate` | Reactivar un producto dado de baja |
 | POST | `/categories` | Crear categoría |
 
 El alta y la modificación de productos utilizan `multipart/form-data`.
@@ -416,7 +420,7 @@ los IDs esperados, desactivá antes la carga automática del catálogo demo poni
 | 02 - Cargar el catálogo | La tienda da de alta los 5 juegos + todas las validaciones |
 | 03 - Catálogo público | Todo lo que se ve **sin token** |
 | 04 - Sin token no se pasa | Los 401 de requests sin autenticación |
-| 05 - Gestión de productos | Modificar, stock, descuentos, fotos y baja |
+| 05 - Gestión de productos | Modificar, stock, descuentos, fotos, baja y reactivación |
 | 06 - Carrito | Agregar, modificar, eliminar, y el 403 del admin |
 | 07 - Checkout | El pago simulado (aprobado y rechazado), el descuento de stock y el historial |
 | 08 - Administración de cuentas | Listado de cuentas y asignación de permisos |
@@ -508,7 +512,13 @@ falta ni tabla ni repositorio de roles. Con eso desapareció el ManyToMany
 - **`@EqualsAndHashCode(of = "id")` en las entidades.** El `@Data` de Lombok genera un
   `equals`/`toString` que recorre las dos puntas de cada relación y desborda la pila.
 - **Baja lógica del producto.** Borrarlo de verdad rompería las órdenes que ya lo
-  referencian: se marca `active = false` y desaparece del catálogo.
+  referencian: se marca `active = false` y desaparece del catálogo. Como sigue en la
+  base, la tienda lo ve en `GET /products/inactive` y lo puede volver a publicar con
+  `PATCH /products/{id}/activate`, con las mismas fotos, precio y stock, sin cargarlo
+  de nuevo.
+- **`@BatchSize` en las fotos y en la categoría.** Sin eso, listar 8 productos hacía 13
+  consultas: una para los productos, una por cada categoría y una por las fotos de cada
+  producto (el problema de las "N+1 consultas"). Ahora son 3, una por tabla.
 - **`OrderItem` guarda precio y descuento del momento de la compra**, para que la orden no
   cambie si después se toca el precio.
 - **`@Transactional` en checkout y en el registro.** Si falla el stock de una línea no se
